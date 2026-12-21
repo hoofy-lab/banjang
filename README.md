@@ -1,4 +1,4 @@
-# banjang 1.1.0
+# banjang 1.1.1
 
 Spread coding jobs across AI tools using the time and quota left in each window. Optionally spend prepaid credit or ask idle Claude Code sessions for a handoff before clearing them.
 
@@ -60,7 +60,7 @@ console.log(JSON.stringify({ windows: [
 }
 ```
 
-3. Run `node quota/budget.mjs status`. The report shows the limiting window. `ledger.json` includes every window. Preview a queued job with `dry`.
+3. Run `node quota/budget.mjs status`. The report shows the limiting window and, when present, the five-hour window's usage and time to reset. `ledger.json` includes every window. Preview a queued job with `dry`.
 
 ### Window rules
 

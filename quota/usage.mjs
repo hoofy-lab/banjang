@@ -79,5 +79,5 @@ export function poolPace(name, windows, config, now = Date.now()) {
   });
   rows.sort((a, b) => severity[b.state] - severity[a.state] || b.delta - a.delta);
   const short = rows.find(row => row.window_minutes === 300);
-  return { name, ...rows[0], windows: rows, ...(short && { fiveHourUsed: short.used }) };
+  return { name, ...rows[0], windows: rows, ...(short && { fiveHourUsed: short.used, fiveHourLeft: short.hoursLeft, fiveHourResetsAt: short.resetsAt }) };
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 (2026-12-21)
+
+- `BUDGET.md` and the status line now show each pool's five-hour window usage and time until it resets, even when a weekly or daily window is the limiting one.
+
 ## 1.1.0 (2026-12-21)
 
 - Run quota checks and queue workers on Windows, macOS and Linux with Node.js 18+. Select a shell or keep an existing `bash_path`.

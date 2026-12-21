@@ -219,6 +219,8 @@ try {
     seven_day: { used_percentage: 10, resets_at: Math.floor(Date.parse(reset) / 1000) }
   } }));
   assert.match(budget('status'), /hook \| 95% .*wait .*5h/);
+  assert.match(read(here('state', 'BUDGET.md')), /hook \|.*\| 95% used, resets in [01]h[0-5]\dm \|/);
+  assert.match(read(here('state', 'pace-line.txt')), /hook 95\/\d+\|\| 5h 95% [01]h[0-5]\dm/);
   config.providers.pop();
   sample.env = { OTHER_PASSWORD: 'config-canary' };
   fs.writeFileSync(here('worker.cjs'), [

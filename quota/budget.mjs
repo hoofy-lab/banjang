@@ -9,6 +9,9 @@ import { config as cfg, providers, stateDir, outputDir, root, resolvePath, clean
 import { availableMemory, defaultProbe, probeBusy, runShell } from './platform.mjs';
 import { nativeWindow, parseUsage, poolPace } from './usage.mjs';
 
+// Hours as 2h05m for the five-hour reset column.
+const clock = hours => { const m = Math.round(hours * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m`; };
+
 const now = Date.now();
 const queue = path.join(stateDir, 'backlog');
 const running = path.join(queue, 'running');
@@ -269,15 +272,15 @@ function save(usage, recommendations, actions) {
   fs.appendFileSync(path.join(stateDir, 'history.jsonl'), JSON.stringify({ at, r }) + '\n');
   const marks = { ahead: '^', spare: 'v', final: '!', wait: '||', unknown: '?' };
   fs.writeFileSync(path.join(stateDir, 'pace-line.txt'), 'Budget ' + rows.map(s =>
-    `${s.name} ${s.used ?? '?'}/${s.target ?? '?'}${marks[s.state] ?? ''}`).join(' '));
+    `${s.name} ${s.used ?? '?'}/${s.target ?? '?'}${marks[s.state] ?? ''}${s.fiveHourLeft != null ? ` 5h ${s.fiveHourUsed}% ${clock(s.fiveHourLeft)}` : ''}`).join(' '));
   for (const p of providers.filter(p => p.accounts && p.order_file)) {
     const accounts = usage.get(p.name);
     const order = [...accounts].sort(byDelta).map(row => accounts.indexOf(row) + 1);
     fs.writeFileSync(resolvePath(p.order_file, stateDir), order.join(' '));
   }
   const lines = ['# Quotas', '', 'Updated ' + at, '',
-    '| Resource | Used | Target | Delta | State | Reset in | Per day | Window |', '|---|---|---|---|---|---|---|---|'];
-  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% | ${s.kind === 'custom' ? s.window_minutes + 'm' : s.kind ?? '-'} |`);
+    '| Resource | Used | Target | Delta | State | Reset in | Per day | Window | 5h window |', '|---|---|---|---|---|---|---|---|---|'];
+  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% | ${s.kind === 'custom' ? s.window_minutes + 'm' : s.kind ?? '-'} | ${s.fiveHourLeft != null ? `${s.fiveHourUsed}% used, resets in ${clock(s.fiveHourLeft)}` : '-'} |`);
   for (const s of rows.filter(s => s.stopAtUSD != null)) {
     lines.push('', `${s.name} credit: spent $${s.spentUSD}, stop $${s.stopAtUSD} of $${s.usd}, remaining $${s.remainUSD}.`
       + (s.perDayUSD != null ? ` Daily pace $${s.perDayUSD}.` : '') + (s.note ? ' ' + s.note : ''));
