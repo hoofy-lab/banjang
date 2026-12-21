@@ -1,0 +1,108 @@
+{
+  "app_name": "Banjang",
+  "state_dir": "~/.banjang/state",
+  "output_dir": "~/.banjang/out",
+  "bash_path": "bash",
+  "band": 8,
+  "finalHours": 30,
+  "fiveHourStopRemaining": 10,
+  "maxExternalJobs": 3,
+  "minFreeMemGB": 2.5,
+  "reserveIdleMin": 20,
+  "apiMaxConcurrent": 3,
+  "providers": [
+    {
+      "name": "pool-a",
+      "command": "ask-agy.sh {prompt} {workdir}",
+      "usage_command": "agy usage",
+      "usage_filter": "^(?!.*gemini)",
+      "process_name": "agy.exe",
+      "model_env": "AGY_MODEL",
+      "model": "example-model"
+    },
+    {
+      "name": "pool-b",
+      "command": "ask-agy.sh {prompt} {workdir}",
+      "usage_command": "agy usage",
+      "usage_filter": "gemini",
+      "process_name": "agy.exe"
+    },
+    {
+      "name": "codex",
+      "command": "ask-codex.sh {prompt} {workdir}",
+      "accounts": ["~/.banjang/accounts/one", "~/.banjang/accounts/two"],
+      "sessions_dir": "sessions",
+      "account_env": "CODEX_ACCOUNT",
+      "lock_dir": "codex-locks",
+      "order_file": "codex-order.txt"
+    },
+    {
+      "name": "api",
+      "source": "credit",
+      "enabled": false,
+      "key_env": "BANJANG_PREPAID_KEY",
+      "keyFile": "~/.banjang/secrets/api-key",
+      "usd": 100,
+      "stopAtUSD": 90,
+      "perCallUSD": 1,
+      "startedAt": "",
+      "expiresAt": "",
+      "model": "sonnet",
+      "runner": ["claude", "-p", "--bare", "--model", "{model}", "--max-budget-usd", "{limit}", "--output-format", "json"],
+      "credential_source": "file",
+      "credential_env": "ANTHROPIC_API_KEY",
+      "auth_command": ["ant", "auth", "print-credentials", "--access-token"],
+      "token_pattern": "^sk[-]ant-oat[A-Za-z0-9._-]+$"
+    },
+    {
+      "name": "claude",
+      "source": "statusline",
+      "command": "cd {workdir} && claude -p --model sonnet --output-format json < {prompt}",
+      "enabled": true,
+      "advice": {
+        "save": "Use medium effort or lower and prefer external providers.",
+        "spare": "Use high effort for difficult design or review work. Allow queued jobs.",
+        "normal": "Use medium effort and a smaller model for simple tasks."
+      }
+    }
+  ],
+  "routing": {
+    "research": ["pool-b", "codex", "api", "light"],
+    "code": ["codex", "api", "standard", "pool-a"],
+    "draft": ["codex", "pool-b", "api", "standard"],
+    "review": ["pool-a", "codex", "api", "standard"],
+    "visual": ["pool-b", "codex"],
+    "explore": ["light", "pool-b"],
+    "design": ["advanced"]
+  },
+  "autoclear": {
+    "scheduler_task_name": "Banjang auto-clear",
+    "sessions_dir": "~/.claude/sessions",
+    "projects_dir": "~/.claude/projects",
+    "log_dir": "logs/auto-clear",
+    "sender": "watch/send-console-keys.ps1",
+    "powershell_path": "powershell",
+    "ready_file": ".claude/clear-ready",
+    "wait_file": ".claude/clear-wait",
+    "optout_file": ".claude/no-auto-clear",
+    "off_file": "OFF",
+    "clear_command": "/clear",
+    "request_message": "[{app_name}] Context is at {context_k}k. Finish the current unit of work safely, following project rules. Only push with permission. Update {handoff} with progress, remaining work, risks, active job IDs and log locations. If no background checks, builds or tests are running and it is safe to stop, remove {wait}, write only {session_id} to {ready} and stop. {app_name} will send {clear}. Otherwise remove {ready}, write {session_id} on the first line of {wait} and a reason on the next line, then continue.",
+    "resume_message": "[{app_name}] Read {handoff} and continue in priority order with tasks that need no further approval. List decisions for the user and record blockers in {handoff}.",
+    "peer_resume_message": "[{app_name}] Read {handoff} and resume the remaining work in priority order where no further approval is needed.",
+    "_scheduler_note": "External scheduler metadata only. Banjang does not install tasks.",
+    "handoff_rules": [
+      {
+        "marker": ".project/use-notes",
+        "path": ".project/handoff.md"
+      }
+    ],
+    "handoff_file": ".claude/handoff.md"
+  },
+  "process_probe": ["tasklist", "/NH", "/FO", "CSV"],
+  "model_aliases": {
+    "light": "claude",
+    "standard": "claude",
+    "advanced": "claude"
+  }
+}

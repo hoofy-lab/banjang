@@ -1,0 +1,8 @@
+state/
+secrets/
+*.bak*
+__pycache__
+banjang.config.json
+.quota-test-*/
+.watch-test-*/
+.console-test-*/
