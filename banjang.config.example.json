@@ -2,7 +2,6 @@
   "app_name": "Banjang",
   "state_dir": "~/.banjang/state",
   "output_dir": "~/.banjang/out",
-  "bash_path": "bash",
   "band": 8,
   "finalHours": 30,
   "fiveHourStopRemaining": 10,
@@ -15,6 +14,7 @@
       "name": "pool-a",
       "command": "ask-agy.sh {prompt} {workdir}",
       "usage_command": "agy usage",
+      "usage_format": "tsv",
       "usage_filter": "^(?!.*gemini)",
       "process_name": "agy.exe",
       "model_env": "AGY_MODEL",
@@ -99,10 +99,9 @@
     ],
     "handoff_file": ".claude/handoff.md"
   },
-  "process_probe": ["tasklist", "/NH", "/FO", "CSV"],
   "model_aliases": {
-    "light": "claude",
-    "standard": "claude",
+    "light": "pool-b",
+    "standard": "codex",
     "advanced": "claude"
   }
 }

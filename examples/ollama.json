@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "Install Ollama and start its local server.",
+    "Pull llama3.2 first or replace it below with an installed local model.",
+    "Unmetered jobs skip quota pacing and still obey queue limits."
+  ],
+  "providers": [
+    {
+      "name": "ollama",
+      "source": "unmetered",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} text \"ollama run llama3.2\""
+    }
+  ],
+  "model_aliases": { "local": "ollama" },
+  "routing": { "draft": ["local"] }
+}

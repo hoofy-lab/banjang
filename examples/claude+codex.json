@@ -1,0 +1,24 @@
+{
+  "_comment": [
+    "Sign in to Claude Code and Codex CLI with their default profiles.",
+    "Connect Claude Code to quota/statusline.mjs and run Codex once for session logs.",
+    "This wrapper uses one default Codex account and waits for 20 idle minutes."
+  ],
+  "providers": [
+    {
+      "name": "claude",
+      "source": "statusline",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} claude"
+    },
+    {
+      "name": "codex",
+      "accounts": ["~/.codex"],
+      "account_env": "CODEX_ACCOUNT",
+      "lock_dir": "codex-locks",
+      "order_file": "codex-order.txt",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} codex"
+    }
+  ],
+  "model_aliases": { "coder": "codex", "reviewer": "claude" },
+  "routing": { "code": ["coder", "claude"], "review": ["reviewer", "codex"] }
+}

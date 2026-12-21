@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "Install Claude Code and sign in.",
+    "Point its status line at node quota/statusline.mjs using the full script path.",
+    "Open an interactive session to populate the quota cache before dispatch."
+  ],
+  "providers": [
+    {
+      "name": "claude",
+      "source": "statusline",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} claude"
+    }
+  ],
+  "model_aliases": { "reviewer": "claude" },
+  "routing": { "review": ["reviewer"] }
+}

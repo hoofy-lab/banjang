@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "Install aider and configure an authenticated model in its own settings.",
+    "Run only in a trusted project where aider may change files.",
+    "Replace the quoted command with any text CLI reading stdin or an @prompt file."
+  ],
+  "providers": [
+    {
+      "name": "aider",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} text \"aider --no-auto-commits --message-file @prompt\"",
+      "usage_format": "json",
+      "usage_command": "node {root}examples/daily.mjs {state} aider 20"
+    }
+  ],
+  "routing": { "code": ["aider"] }
+}

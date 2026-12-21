@@ -1,0 +1,17 @@
+{
+  "_comment": [
+    "Install Gemini CLI and sign in with its local login store.",
+    "The included JSON probe counts banjang jobs since midnight UTC.",
+    "Set your own daily job allowance or replace the probe with provider telemetry."
+  ],
+  "providers": [
+    {
+      "name": "gemini",
+      "command": "node {root}examples/cli.mjs {workdir} {prompt} gemini",
+      "usage_format": "json",
+      "usage_command": "node {root}examples/daily.mjs {state} gemini 100"
+    }
+  ],
+  "model_aliases": { "researcher": "gemini" },
+  "routing": { "research": ["researcher"] }
+}

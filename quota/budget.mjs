@@ -2,15 +2,14 @@
 // Run once per scheduler tick. Both status and dry refresh the usage snapshots.
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { config as cfg, providers, stateDir, outputDir, root, resolvePath, cleanEnv,
-  status as creditStatus, configPath, creditEnv, executable } from './api.mjs';
+  creditAccounts, configPath, creditEnv, executable } from './api.mjs';
+import { availableMemory, defaultProbe, probeBusy, runShell } from './platform.mjs';
+import { nativeWindow, parseUsage, poolPace } from './usage.mjs';
 
 const now = Date.now();
-const week = 7 * 86400e3;
-const bash = executable(cfg.bash_path || 'bash');
 const queue = path.join(stateDir, 'backlog');
 const running = path.join(queue, 'running');
 const done = path.join(queue, 'done');
@@ -21,42 +20,16 @@ const json = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/,
 const writeJson = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2));
 const round = x => +x.toFixed(1);
 
-function pace(provider, used, reset, window = week, extra = {}) {
-  const { name } = provider;
-  if (!Number.isFinite(used) || !reset || !(window > 0)) return { name, state: 'unknown', ...extra };
-  if (reset < now) {
-    used = 0;
-    reset += window * Math.ceil((now - reset) / window);
-  }
-  const left = reset - now;
-  const target = Math.round(Math.max(0, Math.min(1, 1 - left / window)) * 100);
-  const delta = Math.round(used - target);
-  const hoursLeft = round(left / 3600e3);
-  const remain = 100 - used;
-  let state = 'on-track';
-  if (hoursLeft <= (cfg.finalHours ?? 30) && remain > 5) state = 'final';
-  else if (delta > (cfg.band ?? 8)) state = 'ahead';
-  else if (delta < -(cfg.band ?? 8)) state = 'spare';
-  const perDay = round(remain / Math.max(left / 86400e3, 0.04));
-  return { name, used: Math.round(used), target, delta, hoursLeft,
-    resetsAt: new Date(reset).toISOString(), perDay, state, ...extra };
-}
-
-function shortWindow(row, used, reset) {
-  if (Number.isFinite(used)) {
-    row.fiveHourUsed = Math.round(used);
-    if (reset > now && 100 - used < (cfg.fiveHourStopRemaining ?? 10)) row.state = 'wait';
-  }
-  return row;
-}
-
 function statusline(provider) {
   try {
     const { at, rate_limits: limits } = json(path.join(stateDir, 'claude-latest.json'));
     const { seven_day: weekly, five_hour: short } = limits;
-    const row = pace(provider, weekly?.used_percentage, weekly?.resets_at * 1000, week,
-      { seenAt: new Date(at).toISOString() });
-    return shortWindow(row, short?.used_percentage, short?.resets_at * 1000);
+    const windows = [];
+    for (const [limit, minutes] of [[weekly, 10080], [short, 300]]) {
+      if (limit) windows.push(nativeWindow({ used_percent: limit.used_percentage,
+        resets_at: limit.resets_at, window_minutes: minutes }));
+    }
+    return { ...poolPace(provider.name, windows, cfg, now), seenAt: new Date(at).toISOString() };
   } catch { return { name: provider.name, state: 'unknown', note: 'No status line data yet' }; }
 }
 
@@ -84,14 +57,17 @@ function accountUsage(provider, home, index) {
       try { fs.readSync(fd, buf, 0, buf.length, size - buf.length); }
       finally { fs.closeSync(fd); }
     } catch { continue; }
-    const text = buf.toString();
-    const pos = text.lastIndexOf('"rate_limits":{');
-    if (pos < 0) continue;
-    const match = /"primary":\{"used_percent":([\d.]+),"window_minutes":(\d+),"resets_at":(\d+)\},"secondary":\{"used_percent":([\d.]+),"window_minutes":(\d+),"resets_at":(\d+)\}/.exec(text.slice(pos, pos + 600));
-    if (!match) continue;
-    const row = pace({ ...provider, name }, +match[4], match[6] * 1000, match[5] * 60000, { idleMin });
-    const short = match[3] * 1000 > now ? Math.round(+match[1]) : 0;
-    return shortWindow(row, short, Infinity);
+    for (const line of buf.toString().split(/\r?\n/).reverse()) {
+      if (!line.includes('"rate_limits"')) continue;
+      let event;
+      try { event = JSON.parse(line); } catch { continue; } // partial first or last line
+      const limits = event?.payload?.rate_limits ?? event?.rate_limits;
+      if (!limits) continue;
+      try {
+        const windows = [limits.primary, limits.secondary].filter(Boolean).map(nativeWindow);
+        if (windows.length) return { ...poolPace(name, windows, cfg, now), idleMin };
+      } catch { continue; }
+    }
   }
   return { name, state: 'unknown', idleMin };
 }
@@ -100,29 +76,20 @@ const probeResults = new Map();
 function probe(provider) {
   const { name, usage_command: command } = provider;
   if (!command) return { name, state: 'unknown' };
-  if (!probeResults.has(command)) {
-    const result = spawnSync(bash, ['--noprofile', '--norc', '-c', command], {
-      env: cleanEnv(), encoding: 'utf8', timeout: 60000, windowsHide: true
-    });
-    probeResults.set(command, result.stdout || '');
-  }
-  const text = probeResults.get(command);
-  // A shared TSV probe may describe several pools in a single response.
-  const filter = new RegExp(provider.usage_filter || '', 'i');
-  let weekly, short;
-  for (const line of text.split(/\r?\n/)) {
-    const [pool, window, remaining, reset] = line.split('\t');
-    if (!remaining || !filter.test(pool)) continue;
-    const used = 100 - parseFloat(remaining);
-    if (/weekly/i.test(window)) weekly = { used, reset: Date.parse(reset) || now + week };
-    if (/five hour/i.test(window)) short = used;
-  }
-  if (!weekly) return { name, state: 'unknown' };
-  return shortWindow(pace(provider, weekly.used, weekly.reset), short, Infinity);
+  try {
+    if (!probeResults.has(command)) {
+      const result = runShell(cfg, executable, command, {
+        env: cleanEnv(), encoding: 'utf8', timeout: 60000, windowsHide: true
+      }, { root, state: stateDir });
+      probeResults.set(command, !result.error && result.status === 0 ? result.stdout : '');
+    }
+    return poolPace(name, parseUsage(probeResults.get(command), provider, now), cfg, now);
+  } catch { return { name, state: 'unknown', note: 'Invalid usage probe' }; }
 }
 
 function collect(p) {
-  if (p.source === 'credit') return [creditStatus()];
+  if (p.source === 'credit') return [creditAccounts.get(p.name).status()];
+  if (p.source === 'unmetered') return [{ name: p.name, state: 'spare' }];
   if (p.accounts) return p.accounts.map((home, i) => accountUsage(p, home, i));
   if (p.source === 'statusline') return [statusline(p)];
   return [probe(p)];
@@ -163,18 +130,13 @@ function lockBusy(p, number, active) {
 
 function processBusy(image) {
   try {
-    const probe = cfg.process_probe ?? ['tasklist', '/NH', '/FO', 'CSV'];
+    const probe = cfg.process_probe ?? defaultProbe();
     const [exe, ...args] = probe.map(s => s.replaceAll('{image}', () => image));
     const result = spawnSync(executable(exe), args, {
       encoding: 'utf8', env: cleanEnv(), windowsHide: true, timeout: 15000
     });
     if (result.error || result.status !== 0) return null;
-    const names = result.stdout.trim().split(/\r?\n/).map(line => {
-      const match = /^(?:"([^"]+)",|([^\s"]+)$)/.exec(line);
-      return (match?.[1] || match?.[2])?.toLowerCase();
-    });
-    if (names.some(n => !n)) return null;
-    return names.includes(image.toLowerCase());
+    return probeBusy(result.stdout, image);
   } catch { return null; }
 }
 
@@ -231,7 +193,7 @@ function start({ file, ...job }, provider, account) {
   fs.writeFileSync(base, JSON.stringify(record), { flag: 'wx' });
   fs.unlinkSync(file);
   const env = { ...cleanEnv(), BANJANG_CONFIG: configPath };
-  if (provider.source === 'credit') Object.assign(env, creditEnv());
+  if (provider.source === 'credit') Object.assign(env, creditEnv(provider));
   const child = spawn(process.execPath, [path.join(root, 'quota', 'worker.mjs'), base], {
     env, detached: true, stdio: 'ignore', windowsHide: true
   });
@@ -241,8 +203,10 @@ function start({ file, ...job }, provider, account) {
 }
 
 function dispatch(usage, dry) {
-  const free = os.freemem() / 2 ** 30;
-  if (free < cfg.minFreeMemGB) return [`Only ${round(free)} GB free. Dispatch paused.`];
+  if (cfg.minFreeMemGB > 0) {
+    const free = availableMemory() / 2 ** 30;
+    if (free < cfg.minFreeMemGB) return [`Only ${round(free)} GB free. Dispatch paused.`];
+  }
   const active = jobs(running);
   const images = new Set(providers.map(p => p.process_name).filter(Boolean));
   const busy = new Set();
@@ -311,9 +275,9 @@ function save(usage, recommendations, actions) {
     const order = [...accounts].sort(byDelta).map(row => accounts.indexOf(row) + 1);
     fs.writeFileSync(resolvePath(p.order_file, stateDir), order.join(' '));
   }
-  const lines = ['# Weekly quotas', '', 'Updated ' + at, '',
-    '| Resource | Used | Target | Delta | State | Reset in | Per day |', '|---|---|---|---|---|---|---|'];
-  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% |`);
+  const lines = ['# Quotas', '', 'Updated ' + at, '',
+    '| Resource | Used | Target | Delta | State | Reset in | Per day | Window |', '|---|---|---|---|---|---|---|---|'];
+  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% | ${s.kind === 'custom' ? s.window_minutes + 'm' : s.kind ?? '-'} |`);
   for (const s of rows.filter(s => s.stopAtUSD != null)) {
     lines.push('', `${s.name} credit: spent $${s.spentUSD}, stop $${s.stopAtUSD} of $${s.usd}, remaining $${s.remainUSD}.`
       + (s.perDayUSD != null ? ` Daily pace $${s.perDayUSD}.` : '') + (s.note ? ' ' + s.note : ''));

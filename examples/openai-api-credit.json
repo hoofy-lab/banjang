@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Set BANJANG_OPENAI_KEY outside the config and enforce a provider-side spending cap.",
+    "Verify the model and the example input/output USD per million token ceilings (5 and 20).",
+    "Set your balance, stop, per-call limit and dates before enabling paid requests."
+  ],
+  "providers": [
+    {
+      "name": "openai",
+      "source": "credit",
+      "enabled": false,
+      "ledger_file": "openai-ledger.jsonl",
+      "usd": 10,
+      "stopAtUSD": 8,
+      "perCallUSD": 0.1,
+      "startedAt": "",
+      "expiresAt": "",
+      "credential_source": "env",
+      "key_env": "BANJANG_OPENAI_KEY",
+      "credential_env": "OPENAI_API_KEY",
+      "model": "gpt-4.1-mini",
+      "runner": ["node", "{root}examples/openai-credit.mjs", "{model}", "{limit}", "5", "20"]
+    }
+  ],
+  "model_aliases": { "paid": "openai" },
+  "routing": { "review": ["paid"] }
+}

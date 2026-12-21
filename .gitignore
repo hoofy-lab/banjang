@@ -6,3 +6,4 @@ banjang.config.json
 .quota-test-*/
 .watch-test-*/
 .console-test-*/
+.omc/
