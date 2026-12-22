@@ -272,7 +272,7 @@ function save(usage, recommendations, actions) {
   fs.appendFileSync(path.join(stateDir, 'history.jsonl'), JSON.stringify({ at, r }) + '\n');
   const marks = { ahead: '^', spare: 'v', final: '!', wait: '||', unknown: '?' };
   fs.writeFileSync(path.join(stateDir, 'pace-line.txt'), 'Budget ' + rows.map(s =>
-    `${s.name} ${s.used ?? '?'}/${s.target ?? '?'}${marks[s.state] ?? ''}${s.fiveHourLeft != null ? ` 5h ${s.fiveHourUsed}% ${clock(s.fiveHourLeft)}` : ''}`).join(' '));
+    `${s.name} ${s.used ?? '?'}/${s.target ?? '?'}${marks[s.state] ?? ''}${s.fiveHourLeft != null ? ` 5h ${100 - s.fiveHourUsed}% left ${clock(s.fiveHourLeft)}` : ''}`).join(' '));
   for (const p of providers.filter(p => p.accounts && p.order_file)) {
     const accounts = usage.get(p.name);
     const order = [...accounts].sort(byDelta).map(row => accounts.indexOf(row) + 1);
@@ -280,7 +280,7 @@ function save(usage, recommendations, actions) {
   }
   const lines = ['# Quotas', '', 'Updated ' + at, '',
     '| Resource | Used | Target | Delta | State | Reset in | Per day | Window | 5h window |', '|---|---|---|---|---|---|---|---|---|'];
-  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% | ${s.kind === 'custom' ? s.window_minutes + 'm' : s.kind ?? '-'} | ${s.fiveHourLeft != null ? `${s.fiveHourUsed}% used, resets in ${clock(s.fiveHourLeft)}` : '-'} |`);
+  for (const s of rows) lines.push(`| ${s.name} | ${s.used ?? '-'}% | ${s.target ?? '-'}% | ${s.delta ?? '-'} | ${s.state} | ${s.hoursLeft ?? '-'}h | ${s.perDay ?? '-'}% | ${s.kind === 'custom' ? s.window_minutes + 'm' : s.kind ?? '-'} | ${s.fiveHourLeft != null ? `${100 - s.fiveHourUsed}% left, resets in ${clock(s.fiveHourLeft)}` : '-'} |`);
   for (const s of rows.filter(s => s.stopAtUSD != null)) {
     lines.push('', `${s.name} credit: spent $${s.spentUSD}, stop $${s.stopAtUSD} of $${s.usd}, remaining $${s.remainUSD}.`
       + (s.perDayUSD != null ? ` Daily pace $${s.perDayUSD}.` : '') + (s.note ? ' ' + s.note : ''));

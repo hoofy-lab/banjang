@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2 (2026-12-22)
+
+- The status line, `BUDGET.md` and the pace line now show the five-hour and weekly windows as the percentage **left** (for example `5h 68% left 0h50m`) instead of the percentage used. Pacing, targets and the `Used` column are unchanged.
+
 ## 1.1.1 (2026-12-21)
 
 - `BUDGET.md` and the status line now show each pool's five-hour window usage and time until it resets, even when a weekly or daily window is the limiting one.

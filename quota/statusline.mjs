@@ -25,6 +25,6 @@ if (Object.keys(limits).length) {
 }
 let pace = '';
 try { pace = fs.readFileSync(path.join(stateDir, 'pace-line.txt'), 'utf8').trim(); } catch {}
-const percent = window => window?.used_percentage == null ? '-' : Math.round(window.used_percentage) + '%';
+const percent = window => window?.used_percentage == null ? '-' : Math.round(100 - window.used_percentage) + '% left';
 const line = Object.keys(limits).length ? `${model} | 5h ${percent(limits.five_hour)} | week ${percent(limits.seven_day)}` : model;
 process.stdout.write(pace ? `${line} | ${pace}` : line);
